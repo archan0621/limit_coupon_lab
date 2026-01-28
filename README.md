@@ -73,12 +73,6 @@ docker-compose down -v
 - **SkyWalking**: http://localhost:8079
 - **MySQL Exporter**: http://localhost:9104/metrics
 
-### Grafana 대시보드 설정
-1. http://localhost:3000 접속
-2. Dashboard > Import 선택
-3. Dashboard ID **7362** 입력 (MySQL Overview)
-4. Prometheus 데이터소스 선택 후 Import
-
 ## 🧪 부하 테스트
 
 ### 테스트 시나리오
