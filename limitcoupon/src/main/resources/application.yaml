@@ -1,0 +1,12 @@
+spring:
+  application:
+    name: limitcoupon
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://192.168.215.2:3306/limit_coupon
+    username: root
+    password: develop
+  jpa:
+    hibernate:
+      ddl-auto: none
+    open-in-view: false
