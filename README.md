@@ -39,7 +39,7 @@
 
 ```bash
 # 1. 저장소 클론
-git clone <repository-url>
+git clone https://github.com/archan0621/limit_coupon_lab
 cd limit_coupon
 
 # 2. 서비스 시작 (초기 쿠폰이 자동으로 생성됩니다)
