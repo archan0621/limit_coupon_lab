@@ -56,8 +56,9 @@ services:
     container_name: limitcoupon-mysql-exporter
     ports:
       - "9104:9104"
-    environment:
-      DATA_SOURCE_NAME: "root:develop@(mysql:3306)/"
+    command:
+      - "--mysqld.username=root:develop"
+      - "--mysqld.address=mysql:3306"
     depends_on:
       mysql:
         condition: service_healthy

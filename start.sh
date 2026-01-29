@@ -9,6 +9,11 @@ echo ""
 docker-compose up -d
 
 echo ""
+echo "⏳ Grafana 대시보드 자동 설정 중..."
+sleep 5
+./grafana/init-dashboards.sh &
+
+echo ""
 echo "======================================"
 echo "서비스가 시작되었습니다!"
 echo "======================================"
@@ -39,9 +44,7 @@ echo "  1. http://localhost:8079 접속 (로그인 불필요)"
 echo "  2. 대시보드에서 'limitcoupon' 서비스 확인"
 echo "  3. Topology, Trace, Metrics 등 확인 가능"
 echo ""
-echo "💡 Grafana에서 MySQL 메트릭을 보려면:"
-echo "  1. http://localhost:3000 접속 (admin/admin)"
-echo "  2. Dashboard > Import 선택"
-echo "  3. Dashboard ID 7362 입력 (MySQL Overview)"
-echo "  4. Prometheus 데이터소스 선택 후 Import"
+echo "💡 Grafana 대시보드:"
+echo "  - MySQL Overview와 Spring Boot Statistics 대시보드가 자동으로 설정됩니다"
+echo "  - 추가 대시보드는 Dashboard > Import에서 ID로 import 가능"
 echo "======================================"

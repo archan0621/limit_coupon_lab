@@ -9,7 +9,7 @@ export const options = {
       executor: 'constant-arrival-rate',
       rate: 500,              // 초당 500개 요청
       timeUnit: '1s',
-      duration: '25s',        // 25초 동안 실행 (여유있게)
+      duration: '30s',        // 25초 동안 실행 (여유있게)
       preAllocatedVUs: 500,   // 미리 할당할 VU
       maxVUs: 1000,            // 최대 VU
     },
