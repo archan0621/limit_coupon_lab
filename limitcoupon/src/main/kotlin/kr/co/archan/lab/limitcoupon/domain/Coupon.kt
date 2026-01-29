@@ -23,7 +23,11 @@ class Coupon(
     var createdAt: LocalDateTime = LocalDateTime.now(),
 
     @Column(name = "updated_at")
-    var updatedAt: LocalDateTime = LocalDateTime.now()
+    var updatedAt: LocalDateTime = LocalDateTime.now(),
+
+    @Version
+    @Column(nullable = false)
+    var version: Long = 0L
 ) {
 
     fun isAvailable(): Boolean {
