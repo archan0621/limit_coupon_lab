@@ -38,10 +38,39 @@ export default function () {
     },
   };
 
-  const res = http.post(url, payload, params);
+  // 재시도 로직: 경합 실패 시 0.5초 후 최대 5번까지 재시도
+  let res;
+  let retryCount = 0;
+  const maxRetries = 5;
+  const retryDelay = 0.5; // 0.5초
+
+  while (retryCount <= maxRetries) {
+    res = http.post(url, payload, params);
+    
+    // 성공(200) 또는 최종 실패(400)인 경우 재시도 중단
+    if (res.status === 200 || res.status === 400) {
+      break;
+    }
+    
+    // 409 Conflict (경합 실패)인 경우 재시도
+    if (res.status === 409 && retryCount < maxRetries) {
+      retryCount++;
+      sleep(retryDelay);
+      continue;
+    }
+    
+    // 그 외의 경우도 재시도
+    if (retryCount < maxRetries) {
+      retryCount++;
+      sleep(retryDelay);
+      continue;
+    }
+    
+    break;
+  }
 
   check(res, {
-    '상태 코드 200 또는 400': (r) => r.status === 200 || r.status === 400,
+    '상태 코드 200, 400 또는 409': (r) => r.status === 200 || r.status === 400 || r.status === 409,
     '응답 시간 < 1초': (r) => r.timings.duration < 1000,
   });
 }

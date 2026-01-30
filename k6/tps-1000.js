@@ -1,5 +1,5 @@
 import http from 'k6/http';
-import { check } from 'k6';
+import { check, sleep } from 'k6';
 
 // 1000 TPS 테스트: 초당 1000개 요청으로 10000개 쿠폰 소진
 // 예상 시간: 약 10초 (10000 / 1000)
@@ -9,9 +9,9 @@ export const options = {
       executor: 'constant-arrival-rate',
       rate: 1000,             // 초당 1000개 요청
       timeUnit: '1s',
-      duration: '15s',        // 15초 동안 실행 (여유있게)
-      preAllocatedVUs: 200,   // 미리 할당할 VU
-      maxVUs: 500,            // 최대 VU
+      duration: '150s',        // 15초 동안 실행 (여유있게)
+      preAllocatedVUs: 1000,   // 미리 할당할 VU
+      maxVUs: 1000,            // 최대 VU
     },
   },
   thresholds: {
@@ -38,10 +38,39 @@ export default function () {
     },
   };
 
-  const res = http.post(url, payload, params);
+  // 재시도 로직: 경합 실패 시 0.5초 후 최대 5번까지 재시도
+  let res;
+  let retryCount = 0;
+  const maxRetries = 5;
+  const retryDelay = 0.5; // 0.5초
+
+  while (retryCount <= maxRetries) {
+    res = http.post(url, payload, params);
+    
+    // 성공(200) 또는 최종 실패(400)인 경우 재시도 중단
+    if (res.status === 200 || res.status === 400) {
+      break;
+    }
+    
+    // 409 Conflict (경합 실패)인 경우 재시도
+    if (res.status === 409 && retryCount < maxRetries) {
+      retryCount++;
+      sleep(retryDelay);
+      continue;
+    }
+    
+    // 그 외의 경우도 재시도
+    if (retryCount < maxRetries) {
+      retryCount++;
+      sleep(retryDelay);
+      continue;
+    }
+    
+    break;
+  }
 
   check(res, {
-    '상태 코드 200 또는 400': (r) => r.status === 200 || r.status === 400,
+    '상태 코드 200, 400 또는 409': (r) => r.status === 200 || r.status === 400 || r.status === 409,
     '응답 시간 < 1초': (r) => r.timings.duration < 1000,
   });
 }

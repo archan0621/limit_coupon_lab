@@ -27,6 +27,8 @@ dependencies {
 	implementation 'io.micrometer:micrometer-registry-prometheus'
 	implementation 'org.flywaydb:flyway-mysql'
 	implementation 'org.jetbrains.kotlin:kotlin-reflect'
+	// SkyWalking API for @Trace annotation
+	compileOnly 'org.apache.skywalking:apm-toolkit-trace:9.1.0'
 	runtimeOnly 'com.mysql:mysql-connector-j'
 	testImplementation 'org.springframework.boot:spring-boot-starter-flyway-test'
 	testImplementation 'org.jetbrains.kotlin:kotlin-test-junit5'

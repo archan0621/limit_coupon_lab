@@ -37,6 +37,8 @@ services:
       SPRING_PROFILES_ACTIVE: docker
       SW_AGENT_COLLECTOR_BACKEND_SERVICES: skywalking-oap:11800
       SW_AGENT_NAME: limitcoupon
+      SW_AGENT_PLUGIN_TOOLKIT_TRACE_ENABLED: "true"
+      SW_AGENT_PLUGIN_CUSTOMIZE_ENABLE: "true"
     depends_on:
       mysql:
         condition: service_healthy

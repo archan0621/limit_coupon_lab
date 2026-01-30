@@ -3,6 +3,7 @@ package kr.co.archan.lab.limitcoupon.controller
 import kr.co.archan.lab.limitcoupon.dto.CouponIssueRequest
 import kr.co.archan.lab.limitcoupon.dto.CouponIssueResponse
 import kr.co.archan.lab.limitcoupon.service.CouponService
+import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.*
 
@@ -22,6 +23,10 @@ class CouponController(
         } catch (e: IllegalArgumentException) {
             ResponseEntity.badRequest()
                 .body(CouponIssueResponse(success = false, message = e.message ?: "쿠폰 발행에 실패했습니다."))
+        } catch (e: ConcurrentModificationException) {
+            // 경합 실패 시 409 Conflict 반환 (클라이언트가 재시도할 수 있도록)
+            ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(CouponIssueResponse(success = false, message = e.message ?: "쿠폰 발행 경합이 발생했습니다. 잠시 후 다시 시도해주세요."))
         }
     }
 }

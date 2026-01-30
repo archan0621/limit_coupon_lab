@@ -6,6 +6,12 @@ spring:
     url: jdbc:mysql://mysql:3306/limit_coupon
     username: root
     password: develop
+    hikari:
+      maximum-pool-size: 150
+      minimum-idle: 150
+      connection-timeout: 30000
+      idle-timeout: 600000
+      max-lifetime: 1800000
   jpa:
     hibernate:
       ddl-auto: none
