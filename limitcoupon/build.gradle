@@ -24,9 +24,12 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
 	implementation 'org.springframework.boot:spring-boot-starter-flyway'
 	implementation 'org.springframework.boot:spring-boot-starter-actuator'
+	implementation 'org.springframework.boot:spring-boot-starter-data-redis'
 	implementation 'io.micrometer:micrometer-registry-prometheus'
 	implementation 'org.flywaydb:flyway-mysql'
 	implementation 'org.jetbrains.kotlin:kotlin-reflect'
+	// Redisson for distributed lock (Core only, no Spring Boot Starter for Boot 4.x compatibility)
+	implementation 'org.redisson:redisson:3.37.0'
 	runtimeOnly 'com.mysql:mysql-connector-j'
 	testImplementation 'org.springframework.boot:spring-boot-starter-flyway-test'
 	testImplementation 'org.jetbrains.kotlin:kotlin-test-junit5'

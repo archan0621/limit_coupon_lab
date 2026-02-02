@@ -1,0 +1,58 @@
+{
+  "family": "coupon-service",
+  "taskRoleArn": "arn:aws:iam::YOUR_ACCOUNT_ID:role/ecsTaskRole",
+  "executionRoleArn": "arn:aws:iam::YOUR_ACCOUNT_ID:role/ecsTaskExecutionRole",
+  "networkMode": "awsvpc",
+  "requiresCompatibilities": [
+    "FARGATE"
+  ],
+  "cpu": "1024",
+  "memory": "2048",
+  "containerDefinitions": [
+    {
+      "name": "coupon-service",
+      "image": "YOUR_ECR_REPO/limitcoupon:latest",
+      "essential": true,
+      "portMappings": [
+        {
+          "containerPort": 8080,
+          "protocol": "tcp"
+        }
+      ],
+      "environment": [
+        {
+          "name": "SPRING_PROFILES_ACTIVE",
+          "value": "prod"
+        },
+        {
+          "name": "JAVA_OPTS",
+          "value": "-javaagent:/pinpoint-agent/pinpoint-bootstrap.jar -Dpinpoint.agentId=${ECS_TASK_ID} -Dpinpoint.applicationName=coupon-service -Dpinpoint.profiler.profiles.active=release -Dpinpoint.collector.grpc.agent.ip=pinpoint-collector.internal.example.com -Dpinpoint.collector.grpc.agent.port=9991 -Dpinpoint.collector.grpc.stat.ip=pinpoint-collector.internal.example.com -Dpinpoint.collector.grpc.stat.port=9992 -Dpinpoint.collector.grpc.span.ip=pinpoint-collector.internal.example.com -Dpinpoint.collector.grpc.span.port=9993 -Dpinpoint.profiler.sampling.type=PERCENT -Dpinpoint.profiler.sampling.percent.sampling-rate=10 -Dpinpoint.profiler.jdbc.tracesqlbindvalue=true"
+        }
+      ],
+      "secrets": [
+        {
+          "name": "SPRING_DATASOURCE_PASSWORD",
+          "valueFrom": "arn:aws:secretsmanager:ap-northeast-2:YOUR_ACCOUNT_ID:secret:rds-password-XXXXXX"
+        }
+      ],
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/coupon-service",
+          "awslogs-region": "ap-northeast-2",
+          "awslogs-stream-prefix": "ecs"
+        }
+      },
+      "healthCheck": {
+        "command": [
+          "CMD-SHELL",
+          "curl -f http://localhost:8080/actuator/health || exit 1"
+        ],
+        "interval": 30,
+        "timeout": 5,
+        "retries": 3,
+        "startPeriod": 60
+      }
+    }
+  ]
+}

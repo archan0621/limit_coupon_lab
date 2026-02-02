@@ -31,16 +31,35 @@ services:
       context: ./limitcoupon
       dockerfile: Dockerfile
     container_name: limitcoupon-app
+    hostname: coupon-app-01  # Agent ID로 사용됨
     ports:
       - "8080:8080"
     environment:
       SPRING_PROFILES_ACTIVE: docker
-      SW_AGENT_COLLECTOR_BACKEND_SERVICES: skywalking-oap:11800
-      SW_AGENT_NAME: limitcoupon
+      # Redis 설정
+      SPRING_DATA_REDIS_HOST: app-redis
+      SPRING_DATA_REDIS_PORT: 6379
+      # Pinpoint Agent 설정
+      JAVA_OPTS: >-
+        -XX:MaxRAMPercentage=75
+        -XX:InitialRAMPercentage=75
+        -javaagent:/pinpoint-agent/pinpoint-bootstrap.jar
+        -Dpinpoint.agentId=$${HOSTNAME}
+        -Dpinpoint.applicationName=coupon-service
+        -Dpinpoint.profiler.profiles.active=release
+        -Dprofiler.transport.grpc.collector.ip=pinpoint-collector
+        -Dprofiler.transport.grpc.agent.collector.port=9991
+        -Dprofiler.transport.grpc.stat.collector.port=9992
+        -Dprofiler.transport.grpc.span.collector.port=9993
+        -Dpinpoint.profiler.sampling.type=PERCENT
+        -Dpinpoint.profiler.sampling.percent.sampling-rate=100
+        -Dpinpoint.profiler.jdbc.tracesqlbindvalue=true
     depends_on:
       mysql:
         condition: service_healthy
-      skywalking-oap:
+      app-redis:
+        condition: service_started
+      pinpoint-collector:
         condition: service_started
     deploy:
       resources:
@@ -117,44 +136,143 @@ services:
           cpus: '0.5'
           memory: 512M
 
-  # Apache SkyWalking Components
-  skywalking-oap:
-    image: apache/skywalking-oap-server:9.7.0
-    container_name: skywalking-oap
-    ports:
-      - "11800:11800"
-      - "12800:12800"
+  # Pinpoint APM Stack
+  zoo1:
+    image: zookeeper:3.4.13
+    container_name: limitcoupon-pinpoint-zookeeper
+    restart: always
+    hostname: zoo1
+    networks:
+      default:
+        aliases:
+          - zoo1
+          - zoo2
+          - zoo3
     environment:
-      SW_STORAGE: h2
-      SW_HEALTH_CHECKER: default
+      - ZOO_MY_ID=1
+      - ZOO_SERVERS=server.1=0.0.0.0:2888:3888
+    ports:
+      - "2181:2181"
+    volumes:
+      - zookeeper_data:/data
+      - zookeeper_datalog:/datalog
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+
+  pinpoint-hbase:
+    image: pinpointdocker/pinpoint-hbase:2.5.4
+    container_name: limitcoupon-pinpoint-hbase
+    environment:
+      - AGENTINFO_TTL=2592000
+      - AGENTSTATV2_TTL=5184000
+      - TRACEV2_TTL=604800
+      - APPTRACEINDEX_TTL=604800
+    ports:
+      - "60000:60000"  # HBase Master API
+      - "16010:16010"  # HBase Master Web UI
+      - "60020:60020"  # Regionserver API
+      - "16030:16030"  # Regionserver Web UI
+    volumes:
+      - hbase_data:/home/pinpoint/hbase
+    restart: always
+    depends_on:
+      - zoo1
     deploy:
       resources:
         limits:
           cpus: '1'
-          memory: 1G
-        reservations:
+          memory: 2G
+
+  # App 전용 Redis (분산 락 및 캐시)
+  app-redis:
+    image: redis:7.0.14
+    container_name: limitcoupon-app-redis
+    restart: always
+    ports:
+      - "6380:6379"
+    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+
+  # Pinpoint 전용 Redis
+  pinpoint-redis:
+    image: redis:7.0.14
+    container_name: limitcoupon-pinpoint-redis
+    restart: always
+    ports:
+      - "6379:6379"
+    deploy:
+      resources:
+        limits:
+          cpus: '0.25'
+          memory: 256M
+
+  pinpoint-collector:
+    image: pinpointdocker/pinpoint-collector:2.5.4
+    container_name: limitcoupon-pinpoint-collector
+    environment:
+      - SPRING_PROFILES_ACTIVE=release
+      - PINPOINT_ZOOKEEPER_ADDRESS=zoo1:2181
+      - CLUSTER_ENABLE=false
+      - LOGGING_LEVEL_ROOT=INFO
+      - FLINK_CLUSTER_ENABLE=false
+      - SPRING_DATA_REDIS_HOST=pinpoint-redis
+      - SPRING_DATA_REDIS_PORT=6379
+    ports:
+      - "9991:9991"  # gRPC Agent
+      - "9992:9992"  # gRPC Stat
+      - "9993:9993"  # gRPC Span
+      - "9994:9994"  # TCP Base
+      - "9995:9995"  # TCP Stat
+      - "9996:9996"  # TCP Span
+    depends_on:
+      - pinpoint-hbase
+      - zoo1
+      - pinpoint-redis
+    restart: always
+    deploy:
+      resources:
+        limits:
           cpus: '1'
           memory: 1G
 
-  skywalking-ui:
-    image: apache/skywalking-ui:9.7.0
-    container_name: skywalking-ui
-    ports:
-      - "8079:8080"
+  pinpoint-web:
+    image: pinpointdocker/pinpoint-web:2.5.4
+    container_name: limitcoupon-pinpoint-web
     environment:
-      SW_OAP_ADDRESS: http://skywalking-oap:12800
+      - SPRING_PROFILES_ACTIVE=release
+      - PINPOINT_ZOOKEEPER_ADDRESS=zoo1:2181
+      - CLUSTER_ENABLE=false
+      - ADMIN_PASSWORD=admin
+      - CONFIG_SENDUSAGE=false
+      - LOGGING_LEVEL_ROOT=INFO
+      - SPRING_DATA_REDIS_HOST=pinpoint-redis
+      - SPRING_DATA_REDIS_PORT=6379
+    ports:
+      - "8079:8080"  # Web UI
+      - "9997:9997"  # Web gRPC
     depends_on:
-      - skywalking-oap
+      - pinpoint-hbase
+      - zoo1
+      - pinpoint-redis
+      - pinpoint-collector
+    restart: always
     deploy:
       resources:
         limits:
           cpus: '0.5'
-          memory: 512M
-        reservations:
-          cpus: '0.5'
-          memory: 512M
+          memory: 1G
 
 volumes:
   mysql_data:
   prometheus_data:
   grafana_data:
+  hbase_data:
+  zookeeper_data:
+  zookeeper_datalog:
