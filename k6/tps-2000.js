@@ -47,51 +47,10 @@ export default function () {
 }
 
 export function handleSummary(data) {
+  const p95 = data.metrics.http_req_duration?.values?.['p(95)'] || 0;
+  const p99 = data.metrics.http_req_duration?.values?.['p(99)'] || 0;
+  
   return {
-    'stdout': textSummary(data, { indent: ' ', enableColors: true }),
+    'stdout': `P95: ${p95.toFixed(2)}ms\nP99: ${p99.toFixed(2)}ms\n`,
   };
-}
-
-function textSummary(data, options) {
-  const indent = options.indent || '';
-  
-  // 안전하게 값 추출하는 헬퍼 함수
-  const safeValue = (value, defaultValue = 0) => {
-    return (value !== undefined && value !== null) ? value : defaultValue;
-  };
-  
-  const totalReqs = safeValue(data.metrics.http_reqs?.values?.count, 0);
-  const failedReqs = safeValue(data.metrics.http_req_failed?.values?.passes, 0);
-  const failRate = safeValue(data.metrics.http_req_failed?.values?.rate, 0);
-  const avgDuration = safeValue(data.metrics.http_req_duration?.values?.avg, 0);
-  const minDuration = safeValue(data.metrics.http_req_duration?.values?.min, 0);
-  const maxDuration = safeValue(data.metrics.http_req_duration?.values?.max, 0);
-  const p50Duration = safeValue(data.metrics.http_req_duration?.values?.['p(50)'], 0);
-  const p95Duration = safeValue(data.metrics.http_req_duration?.values?.['p(95)'], 0);
-  const p99Duration = safeValue(data.metrics.http_req_duration?.values?.['p(99)'], 0);
-  
-  let summary = `
-${indent}========================================
-${indent}📊 2000 TPS 테스트 결과
-${indent}========================================
-${indent}총 요청 수: ${totalReqs}
-${indent}성공 요청: ${totalReqs - failedReqs}
-${indent}실패 요청: ${failedReqs}
-${indent}실패율: ${(failRate * 100).toFixed(2)}%
-${indent}
-${indent}📈 응답 시간:
-${indent}  평균: ${avgDuration.toFixed(2)}ms
-${indent}  최소: ${minDuration.toFixed(2)}ms
-${indent}  최대: ${maxDuration.toFixed(2)}ms
-${indent}  p50: ${p50Duration.toFixed(2)}ms
-${indent}  p95: ${p95Duration.toFixed(2)}ms ⭐
-${indent}  p99: ${p99Duration.toFixed(2)}ms
-${indent}
-${indent}🎯 목표 달성 여부:
-${indent}  p95 < 1초: ${p95Duration < 1000 ? '✅ 통과' : '❌ 실패'}
-${indent}  p99 < 1초: ${p99Duration < 1000 ? '✅ 통과' : '❌ 실패'}
-${indent}========================================
-`;
-  
-  return summary;
 }

@@ -7,7 +7,6 @@ import org.redisson.api.RedissonClient
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
-import java.util.concurrent.TimeUnit
 
 @Service
 class CouponService(
@@ -17,48 +16,57 @@ class CouponService(
     private val transactionTemplate: TransactionTemplate
 ) {
     companion object {
-        private const val LOCK_WAIT_TIME_MS = 100L
-        private const val LOCK_LEASE_TIME_MS = 1000L
+        private const val MAX_COUPON_COUNT = 10000L
     }
 
     fun issueCoupon(couponId: Long, userId: Long) {
-        val lockKey = "coupon:lock:$couponId"
-        val lock = redissonClient.getLock(lockKey)
+        val userSetKey = "coupon:$couponId:users"
+        val counterKey = "coupon:$couponId:issued_count"
+        
+        val userSet = redissonClient.getSet<Long>(userSetKey)
+        val counter = redissonClient.getAtomicLong(counterKey)
+
+        // 1. Redis Set에 userId 추가 (atomic, 이미 있으면 false 반환)
+        val added = userSet.add(userId)
+        
+        if (!added) {
+            throw IllegalStateException("이미 발급받은 쿠폰입니다.")
+        }
 
         try {
-            // 1. 락 획득 시도 (800ms 대기, 1초 후 자동 해제)
-            val acquired = lock.tryLock(LOCK_WAIT_TIME_MS, LOCK_LEASE_TIME_MS, TimeUnit.MILLISECONDS)
-            
-            if (!acquired) {
-                // 락 획득 실패 시 즉시 예외 throw (클라이언트에서 재시도)
-                throw IllegalStateException("쿠폰 발행 요청이 많습니다. 잠시 후 다시 시도해주세요.")
+            // 2. Redis Atomic Counter로 발급 가능 여부 체크
+            val currentCount = counter.incrementAndGet()
+
+            if (currentCount > MAX_COUPON_COUNT) {
+                // 한도 초과 시 롤백
+                counter.decrementAndGet()
+                userSet.remove(userId)
+                throw IllegalStateException("쿠폰이 모두 소진되었습니다.")
             }
 
-            // 2. 락 획득 성공 후 트랜잭션 시작
-            transactionTemplate.executeWithoutResult { _ ->
-                // 중복 발행 체크
-                if (couponIssueRepository.existsByCouponIdAndUserId(couponId, userId)) {
-                    throw IllegalStateException("이미 발행된 쿠폰입니다.")
+            try {
+                // 3. 트랜잭션 시작 (락 없이 빠른 처리)
+                transactionTemplate.executeWithoutResult { _ ->
+                    // 쿠폰 조회 (존재 여부만 확인, 업데이트 안 함)
+                    val coupon = couponRepository.findByIdOrNull(couponId)
+                        ?: throw IllegalArgumentException("쿠폰을 찾을 수 없습니다.")
+
+                    // 발행 이력만 저장 (Coupon 테이블 업데이트 X, Redis가 소스 오브 트루스)
+                    val couponIssue = CouponIssue(coupon = coupon, userId = userId)
+                    couponIssueRepository.save(couponIssue)
                 }
-
-                // 쿠폰 조회
-                val coupon = couponRepository.findByIdOrNull(couponId)
-                    ?: throw IllegalArgumentException("쿠폰을 찾을 수 없습니다.")
-
-                // 쿠폰 발행 가능 여부 확인 및 발행
-                coupon.issue()
-
-                // 발행 이력 저장
-                val couponIssue = CouponIssue(coupon = coupon, userId = userId)
-                couponIssueRepository.save(couponIssue)
+            } catch (e: Exception) {
+                // 4. DB 저장 실패 시 Redis 카운터 & Set 롤백
+                counter.decrementAndGet()
+                userSet.remove(userId)
+                throw e
             }
-            // 트랜잭션 커밋 완료 후 finally 블록으로 이동
-            
-        } finally {
-            // 3. 트랜잭션 완료 후 락 해제 (커밋/롤백과 동기화)
-            if (lock.isHeldByCurrentThread) {
-                lock.unlock()
+        } catch (e: Exception) {
+            // Set 추가는 성공했지만 이후 실패 시 롤백
+            if (e !is IllegalStateException || !e.message!!.contains("이미 발급")) {
+                userSet.remove(userId)
             }
+            throw e
         }
     }
 }

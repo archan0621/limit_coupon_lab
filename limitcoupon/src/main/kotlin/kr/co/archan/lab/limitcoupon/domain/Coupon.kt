@@ -26,10 +26,17 @@ class Coupon(
     var updatedAt: LocalDateTime = LocalDateTime.now()
 ) {
 
+    // ⚠️ DEPRECATED: Redis Atomic Counter 방식에서는 사용하지 않음
+    // issuedQuantity는 Redis가 단일 진실 소스로 관리
+    // DB의 이 필드는 더 이상 업데이트되지 않음
+    @Deprecated("Use Redis Counter instead", ReplaceWith(""))
     fun isAvailable(): Boolean {
         return issuedQuantity < totalQuantity
     }
 
+    // ⚠️ DEPRECATED: Redis Atomic Counter 방식에서는 사용하지 않음
+    // 발급 개수는 Redis에서 관리: GET coupon:$couponId:issued_count
+    @Deprecated("Use Redis Counter instead", ReplaceWith(""))
     fun issue() {
         if (!isAvailable()) {
             throw IllegalStateException("쿠폰이 모두 소진되었습니다.")
