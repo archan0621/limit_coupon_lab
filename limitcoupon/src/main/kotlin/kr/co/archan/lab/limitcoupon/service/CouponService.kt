@@ -2,15 +2,12 @@ package kr.co.archan.lab.limitcoupon.service
 
 import kr.co.archan.lab.limitcoupon.domain.CouponIssue
 import kr.co.archan.lab.limitcoupon.repository.CouponIssueRepository
-import kr.co.archan.lab.limitcoupon.repository.CouponRepository
 import org.redisson.api.RedissonClient
-import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
 
 @Service
 class CouponService(
-    private val couponRepository: CouponRepository,
     private val couponIssueRepository: CouponIssueRepository,
     private val redissonClient: RedissonClient,
     private val transactionTemplate: TransactionTemplate
@@ -47,12 +44,11 @@ class CouponService(
             try {
                 // 3. 트랜잭션 시작 (락 없이 빠른 처리)
                 transactionTemplate.executeWithoutResult { _ ->
-                    // 쿠폰 조회 (존재 여부만 확인, 업데이트 안 함)
-                    val coupon = couponRepository.findByIdOrNull(couponId)
-                        ?: throw IllegalArgumentException("쿠폰을 찾을 수 없습니다.")
-
-                    // 발행 이력만 저장 (Coupon 테이블 업데이트 X, Redis가 소스 오브 트루스)
-                    val couponIssue = CouponIssue(coupon = coupon, userId = userId)
+                    // 발행 이력만 저장 (couponId 바로 사용, DB 조회 없음)
+                    val couponIssue = CouponIssue(
+                        couponId = couponId,
+                        userId = userId
+                    )
                     couponIssueRepository.save(couponIssue)
                 }
             } catch (e: Exception) {

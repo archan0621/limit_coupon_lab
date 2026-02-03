@@ -1,19 +1,22 @@
+-- CockroachDB (PostgreSQL compatible) 문법
+
 -- 쿠폰 테이블
 CREATE TABLE coupon (
-    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    id BIGSERIAL PRIMARY KEY,
     name VARCHAR(255) NOT NULL,
     total_quantity INT NOT NULL,
     issued_quantity INT NOT NULL DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
 
--- 쿠폰 발행 이력 테이블
+-- 쿠폰 발행 이력 테이블 (복합 PK로 샤딩)
 CREATE TABLE coupon_issue (
-    id BIGINT AUTO_INCREMENT PRIMARY KEY,
     coupon_id BIGINT NOT NULL,
     user_id BIGINT NOT NULL,
     issued_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (coupon_id) REFERENCES coupon(id),
-    UNIQUE KEY uk_coupon_user (coupon_id, user_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    PRIMARY KEY (coupon_id, user_id),  -- 복합 PK: CockroachDB가 이걸 기준으로 샤딩
+    CONSTRAINT fk_coupon FOREIGN KEY (coupon_id) REFERENCES coupon(id)
+);
+
+-- 인덱스는 CockroachDB가 복합 PK 기준으로 자동 생성

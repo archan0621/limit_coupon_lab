@@ -1,32 +1,59 @@
 version: '3.8'
 
 services:
-  mysql:
-    image: mysql:8.0
-    container_name: limitcoupon-mysql
-    environment:
-      MYSQL_ROOT_PASSWORD: develop
-      MYSQL_DATABASE: limit_coupon
+  # CockroachDB 클러스터 - 5개 노드
+  cockroachdb-1:
+    image: cockroachdb/cockroach:v23.1.14
+    container_name: cockroachdb-1
+    command: start --insecure --join=cockroachdb-1,cockroachdb-2,cockroachdb-3,cockroachdb-4,cockroachdb-5
     ports:
-      - "3306:3306"
+      - "26257:26257"  # SQL port
+      - "8081:8080"     # Admin UI
     volumes:
-      - mysql_data:/var/lib/mysql
-    command: 
-      - --default-authentication-plugin=mysql_native_password
-      - --max-connections=200
-    deploy:
-      resources:
-        limits:
-          cpus: '1'
-          memory: 1G
-        reservations:
-          cpus: '1'
-          memory: 1G
-    healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+      - cockroach1_data:/cockroach/cockroach-data
+
+  cockroachdb-2:
+    image: cockroachdb/cockroach:v23.1.14
+    container_name: cockroachdb-2
+    command: start --insecure --join=cockroachdb-1,cockroachdb-2,cockroachdb-3,cockroachdb-4,cockroachdb-5
+    volumes:
+      - cockroach2_data:/cockroach/cockroach-data
+
+  cockroachdb-3:
+    image: cockroachdb/cockroach:v23.1.14
+    container_name: cockroachdb-3
+    command: start --insecure --join=cockroachdb-1,cockroachdb-2,cockroachdb-3,cockroachdb-4,cockroachdb-5
+    volumes:
+      - cockroach3_data:/cockroach/cockroach-data
+
+  cockroachdb-4:
+    image: cockroachdb/cockroach:v23.1.14
+    container_name: cockroachdb-4
+    command: start --insecure --join=cockroachdb-1,cockroachdb-2,cockroachdb-3,cockroachdb-4,cockroachdb-5
+    volumes:
+      - cockroach4_data:/cockroach/cockroach-data
+
+  cockroachdb-5:
+    image: cockroachdb/cockroach:v23.1.14
+    container_name: cockroachdb-5
+    command: start --insecure --join=cockroachdb-1,cockroachdb-2,cockroachdb-3,cockroachdb-4,cockroachdb-5
+    volumes:
+      - cockroach5_data:/cockroach/cockroach-data
+
+  # CockroachDB 초기화 및 데이터베이스 생성
+  cockroachdb-init:
+    image: cockroachdb/cockroach:v23.1.14
+    container_name: cockroachdb-init
+    depends_on:
+      - cockroachdb-1
+      - cockroachdb-2
+      - cockroachdb-3
+      - cockroachdb-4
+      - cockroachdb-5
+    volumes:
+      - ./init-cockroachdb.sh:/init-cockroachdb.sh
+    entrypoint: ["/bin/bash", "/init-cockroachdb.sh"]
+    restart: "no"
 
   app:
     build:
@@ -57,8 +84,8 @@ services:
         -Dpinpoint.profiler.sampling.percent.sampling-rate=100
         -Dpinpoint.profiler.jdbc.tracesqlbindvalue=true
     depends_on:
-      mysql:
-        condition: service_healthy
+      cockroachdb-init:
+        condition: service_completed_successfully
       app-redis:
         condition: service_started
       pinpoint-collector:
@@ -72,25 +99,8 @@ services:
           cpus: '1'
           memory: 1G
 
-  mysql-exporter:
-    image: prom/mysqld-exporter:latest
-    container_name: limitcoupon-mysql-exporter
-    ports:
-      - "9104:9104"
-    command:
-      - "--mysqld.username=root:develop"
-      - "--mysqld.address=mysql:3306"
-    depends_on:
-      mysql:
-        condition: service_healthy
-    deploy:
-      resources:
-        limits:
-          cpus: '0.25'
-          memory: 128M
-        reservations:
-          cpus: '0.25'
-          memory: 128M
+  # MySQL Exporter 제거 - CockroachDB는 내장 메트릭 제공
+  # CockroachDB Admin UI: http://localhost:8081
 
   prometheus:
     image: prom/prometheus:latest
@@ -105,7 +115,6 @@ services:
       - '--storage.tsdb.path=/prometheus'
     depends_on:
       - app
-      - mysql-exporter
     deploy:
       resources:
         limits:
@@ -272,7 +281,11 @@ services:
           memory: 1G
 
 volumes:
-  mysql_data:
+  cockroach1_data:
+  cockroach2_data:
+  cockroach3_data:
+  cockroach4_data:
+  cockroach5_data:
   prometheus_data:
   grafana_data:
   hbase_data:

@@ -2,10 +2,10 @@ spring:
   application:
     name: limitcoupon
   datasource:
-    driver-class-name: com.mysql.cj.jdbc.Driver
-    url: jdbc:mysql://192.168.215.2:3306/limit_coupon
+    driver-class-name: org.postgresql.Driver
+    url: jdbc:postgresql://localhost:26257/limit_coupon?sslmode=disable
     username: root
-    password: develop
+    password:
     hikari:
       maximum-pool-size: 150
       minimum-idle: 10
@@ -16,6 +16,9 @@ spring:
     hibernate:
       ddl-auto: none
     open-in-view: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
   data:
     redis:
       host: ${SPRING_DATA_REDIS_HOST:localhost}
